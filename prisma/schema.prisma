@@ -1,0 +1,292 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ======================================================
+// ENUMS
+// ======================================================
+
+enum UserRole {
+  USER
+  ADMIN
+  MODERATOR
+}
+
+enum TransactionType {
+  SEND
+  RECEIVE
+  TIP
+  ESCROW
+  SUBSCRIPTION
+  PAYOUT
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum CommunityRole {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+
+enum EscrowStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+// ======================================================
+// USER
+// ======================================================
+
+model User {
+  id              String   @id @default(cuid())
+  username        String   @unique
+  email           String   @unique
+  password        String?
+  bio             String?
+  avatar          String?
+
+  stellarAddress  String?  @unique
+  phoneNumber     String?
+
+  role            UserRole @default(USER)
+
+  reputationScore Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  wallet           Wallet?
+  posts            Post[]
+  comments         Comment[]
+  sentTransactions Transaction[] @relation("Sender")
+  receivedTx       Transaction[] @relation("Receiver")
+
+  communities      CommunityMember[]
+  messages         Message[]
+
+  escrowsAsBuyer   Escrow[] @relation("Buyer")
+  escrowsAsSeller  Escrow[] @relation("Seller")
+
+  subscriptions    Subscription[]
+
+  notifications    Notification[]
+}
+
+// ======================================================
+// WALLET
+// ======================================================
+
+model Wallet {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+
+  stellarAddress  String   @unique
+  encryptedSecret String
+
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// ======================================================
+// POSTS
+// ======================================================
+
+model Post {
+  id          String   @id @default(cuid())
+  content     String
+  image       String?
+
+  authorId    String
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  author      User @relation(fields: [authorId], references: [id])
+
+  comments    Comment[]
+  tips        Transaction[]
+}
+
+// ======================================================
+// COMMENTS
+// ======================================================
+
+model Comment {
+  id         String   @id @default(cuid())
+  content    String
+
+  authorId   String
+  postId     String
+
+  createdAt  DateTime @default(now())
+
+  author User @relation(fields: [authorId], references: [id])
+  post   Post @relation(fields: [postId], references: [id])
+}
+
+// ======================================================
+// TRANSACTIONS
+// ======================================================
+
+model Transaction {
+  id              String            @id @default(cuid())
+
+  senderId        String
+  receiverId      String?
+
+  amount          Float
+  assetCode       String            @default("USDC")
+
+  txHash          String?           @unique
+
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+
+  memo            String?
+
+  postId          String?
+
+  createdAt       DateTime          @default(now())
+
+  sender          User @relation("Sender", fields: [senderId], references: [id])
+  receiver        User? @relation("Receiver", fields: [receiverId], references: [id])
+
+  post            Post? @relation(fields: [postId], references: [id])
+}
+
+// ======================================================
+// COMMUNITIES
+// ======================================================
+
+model Community {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+
+  image       String?
+
+  ownerId     String
+
+  createdAt   DateTime @default(now())
+
+  members     CommunityMember[]
+  chats       Message[]
+}
+
+// ======================================================
+// COMMUNITY MEMBERS
+// ======================================================
+
+model CommunityMember {
+  id            String        @id @default(cuid())
+
+  userId        String
+  communityId   String
+
+  role          CommunityRole @default(MEMBER)
+
+  joinedAt      DateTime      @default(now())
+
+  user          User @relation(fields: [userId], references: [id])
+  community     Community @relation(fields: [communityId], references: [id])
+
+  @@unique([userId, communityId])
+}
+
+// ======================================================
+// MESSAGES
+// ======================================================
+
+model Message {
+  id            String   @id @default(cuid())
+
+  content       String
+
+  senderId      String
+  communityId   String?
+
+  createdAt     DateTime @default(now())
+
+  sender         User @relation(fields: [senderId], references: [id])
+  community      Community? @relation(fields: [communityId], references: [id])
+}
+
+// ======================================================
+// ESCROW
+// ======================================================
+
+model Escrow {
+  id            String       @id @default(cuid())
+
+  buyerId       String
+  sellerId      String
+
+  amount        Float
+  assetCode     String       @default("USDC")
+
+  status        EscrowStatus @default(PENDING)
+
+  description   String?
+
+  createdAt     DateTime     @default(now())
+
+  buyer         User @relation("Buyer", fields: [buyerId], references: [id])
+  seller        User @relation("Seller", fields: [sellerId], references: [id])
+}
+
+// ======================================================
+// SUBSCRIPTIONS
+// ======================================================
+
+model Subscription {
+  id              String   @id @default(cuid())
+
+  userId          String
+
+  planName        String
+  amount          Float
+
+  active          Boolean  @default(true)
+
+  startedAt       DateTime @default(now())
+  expiresAt       DateTime
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// ======================================================
+// NOTIFICATIONS
+// ======================================================
+
+model Notification {
+  id          String   @id @default(cuid())
+
+  userId      String
+
+  title       String
+  message     String
+
+  read        Boolean  @default(false)
+
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+```
+
